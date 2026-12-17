@@ -17,6 +17,13 @@ namespace NextLevelAgentClient
 
         private readonly SessionManager _session;
         private readonly IComputerApiService _apiService;
+        private readonly GameDetector _gameDetector = new();
+
+        // O catálogo de jogos é baixado ao iniciar o heartbeat e atualizado periodicamente.
+        private static readonly TimeSpan GameCatalogRefreshInterval = TimeSpan.FromMinutes(10);
+        private static readonly TimeSpan GameCatalogRetryInterval = TimeSpan.FromMinutes(1);
+        private DateTime _lastGameCatalogRefreshUtc = DateTime.MinValue;
+        private bool _isRefreshingGameCatalog;
 
         private bool _allowClose = false;
         private string _computerUuid = string.Empty;
@@ -384,15 +391,53 @@ namespace NextLevelAgentClient
             _heartbeatTimer.Tick -= OnHeartbeatTick;
             _heartbeatTimer.Tick += OnHeartbeatTick;
             _heartbeatTimer.Start();
+
+            _ = RefreshGameCatalogAsync();
         }
 
         private async void OnHeartbeatTick(object? sender, EventArgs e)
         {
             if (string.IsNullOrEmpty(_computerUuid) || string.IsNullOrEmpty(_apiKey)) return;
 
+            if (DateTime.UtcNow - _lastGameCatalogRefreshUtc >= GameCatalogRefreshInterval)
+                _ = RefreshGameCatalogAsync();
+
+            // Só reporta jogo durante sessão ativa: no máximo um, o dono da janela em primeiro plano.
+            string? foregroundGameId = _session.CurrentState == MachineState.ActiveSession
+                ? _gameDetector.GetForegroundGameId()
+                : null;
+            IReadOnlyList<string> runningGameIds = foregroundGameId != null ? new[] { foregroundGameId } : Array.Empty<string>();
+
             string status = MapStateToBackendStatus(_session.CurrentState);
-            bool ok = await _apiService.SendHeartbeatAsync(_computerUuid, _apiKey, status);
+            bool ok = await _apiService.SendHeartbeatAsync(_computerUuid, _apiKey, status, runningGameIds);
             if (!ok) Debug.WriteLine("Heartbeat falhou.");
+        }
+
+        // Best-effort: GetGameCatalogAsync devolve null em caso de falha. Roda na thread da UI
+        // (chamado pelo timer/StartHeartbeat), então os campos de controle não precisam de lock.
+        private async Task RefreshGameCatalogAsync()
+        {
+            if (_isRefreshingGameCatalog || string.IsNullOrEmpty(_apiKey)) return;
+
+            _isRefreshingGameCatalog = true;
+            _lastGameCatalogRefreshUtc = DateTime.UtcNow;
+            try
+            {
+                IReadOnlyList<GameCatalogEntry>? catalog = await _apiService.GetGameCatalogAsync(_apiKey);
+                if (catalog != null)
+                    _gameDetector.UpdateCatalog(catalog);
+                else
+                    // Falhou: mantém o catálogo anterior e tenta de novo em ~1 min, não em 10.
+                    _lastGameCatalogRefreshUtc = DateTime.UtcNow - GameCatalogRefreshInterval + GameCatalogRetryInterval;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Falha ao atualizar catálogo de jogos: {ex.Message}");
+            }
+            finally
+            {
+                _isRefreshingGameCatalog = false;
+            }
         }
 
         private static string MapStateToBackendStatus(MachineState state) => state switch

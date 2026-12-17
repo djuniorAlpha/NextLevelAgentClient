@@ -22,8 +22,17 @@ namespace NextLevelAgentClient.Core.Services
         /// <summary>
         /// Sends a periodic status signal to the backend to maintain the machine connection live.
         /// Requires the API key issued to this machine at registration time.
+        /// <paramref name="runningGameIds"/> holds the catalog game in the foreground (at most one),
+        /// or is empty when there's none / no active session.
         /// </summary>
-        Task<bool> SendHeartbeatAsync(string computerUuid, string apiKey, string currentStatus);
+        Task<bool> SendHeartbeatAsync(string computerUuid, string apiKey, string currentStatus, IReadOnlyList<string> runningGameIds);
+
+        /// <summary>
+        /// Downloads the catalog of active games (id, name and executable names) used to detect
+        /// what is being played. Best-effort: returns null on failure instead of throwing, so the
+        /// caller can tell a failure apart from an empty catalog.
+        /// </summary>
+        Task<IReadOnlyList<GameCatalogEntry>?> GetGameCatalogAsync(string apiKey);
 
         /// <summary>
         /// Lists the active closed time packages configured by the admin (e.g. "1 hora - R$5,00").

@@ -21,6 +21,7 @@ O **Next Level Agent Client** roda como um agente local em cada máquina da casa
 - **Compra de tempo via Pix simulado**, com contagem regressiva e expiração automática.
 - **Login manual** (usuário/senha) como via alternativa de liberação.
 - **Ícone na bandeja do sistema** com notificações de tempo restante e sessão liberada/encerrada.
+- **Rastreamento de jogos** (`GameDetector`): baixa o catálogo de jogos do backend (`GET games/catalog`, atualizado a cada ~10 min) e, durante a sessão ativa, envia no heartbeat (`runningGameIds`) o id do jogo do catálogo dono da janela em primeiro plano, para o painel de jogos mais jogados/tempo de jogo.
 - **Atalho de saída para desenvolvedor** (Shift+F12) que libera o bloqueio e encerra a aplicação.
 - **Interface web local** (`wwwroot/`) servida via WebView2 (`https://appassets/index.html`), comunicando-se com o backend .NET por mensagens (`postMessage`).
 - **Configuração por ambiente** (`appsettings.json` + `AppConfig`/`AppEnvironment`), definindo `DEV`/`PROD` e a URL base do backend.
@@ -32,10 +33,12 @@ NextLevelAgentClient/
 ├── Core/
 │   ├── AppConfig.cs            # Leitura de appsettings.json (ambiente e URL do backend)
 │   ├── AppEnvironment.cs       # Enum Dev/Prod
+│   ├── GameDetector.cs         # Detecta o jogo do catálogo em primeiro plano (enviado no heartbeat)
 │   ├── MachineState.cs         # Estados possíveis da máquina/sessão
 │   ├── RegistryManager.cs      # Bloqueio/desbloqueio do Gerenciador de Tarefas
 │   ├── SessionManager.cs       # Máquina de estados e timers de sessão/Pix
 │   └── Services/
+│       ├── GameCatalogEntry.cs         # DTO do catálogo de jogos (GET games/catalog)
 │       ├── IComputerApiService.cs      # Contrato de integração com o backend
 │       ├── MachineRegistration.cs      # DTO de registro da máquina
 │       └── MockComputerApiService.cs   # Implementação simulada (sem backend real ainda)

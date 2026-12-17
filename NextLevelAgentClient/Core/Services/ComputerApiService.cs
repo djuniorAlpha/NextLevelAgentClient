@@ -43,13 +43,13 @@ namespace NextLevelAgentClient.Core.Services
             return registration ?? throw new InvalidOperationException("Resposta vazia do backend ao registrar a máquina.");
         }
 
-        public async Task<bool> SendHeartbeatAsync(string computerUuid, string apiKey, string currentStatus)
+        public async Task<bool> SendHeartbeatAsync(string computerUuid, string apiKey, string currentStatus, IReadOnlyList<string> runningGameIds)
         {
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"machines/{computerUuid}/heartbeat")
                 {
-                    Content = JsonContent.Create(new { currentStatus }, options: JsonOptions)
+                    Content = JsonContent.Create(new { currentStatus, runningGameIds }, options: JsonOptions)
                 };
                 request.Headers.Add("X-Api-Key", apiKey);
 
@@ -60,6 +60,25 @@ namespace NextLevelAgentClient.Core.Services
             {
                 Debug.WriteLine($"Heartbeat falhou: {ex.Message}");
                 return false;
+            }
+        }
+
+        public async Task<IReadOnlyList<GameCatalogEntry>?> GetGameCatalogAsync(string apiKey)
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "games/catalog");
+                request.Headers.Add("X-Api-Key", apiKey);
+
+                using HttpResponseMessage response = await _http.SendAsync(request);
+                response.EnsureSuccessStatusCode();
+                List<GameCatalogEntry>? games = await response.Content.ReadFromJsonAsync<List<GameCatalogEntry>>(JsonOptions);
+                return games ?? [];
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Falha ao carregar catálogo de jogos: {ex.Message}");
+                return null;
             }
         }
 
